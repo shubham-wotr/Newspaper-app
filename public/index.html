@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Daily Chronicle</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="paper">
+    <header class="masthead">
+      <div class="meta-row">
+        <span id="volume">VOL. —</span>
+        <span>PRICE: FIVE CENTS</span>
+      </div>
+      <h1 class="title">The Daily Chronicle</h1>
+      <p class="motto">"All the World's News, Fresh Each Morning"</p>
+      <div class="meta-row dateline">
+        <span>WORLD EDITION</span>
+        <span class="date-box" id="today">—</span>
+        <span id="page-label">PAGE —</span>
+      </div>
+      <div class="double-rule"></div>
+    </header>
+
+    <section id="front" aria-live="polite">
+      <p class="status">Setting the type… gathering wires from around the world.</p>
+    </section>
+
+    <nav class="pager" id="pager" aria-label="Pages"></nav>
+
+    <footer class="colophon">
+      <span id="sources">Wire services: —</span>
+      <span id="updated"></span>
+      <button id="refresh" type="button">↻ Stop the presses</button>
+    </footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
