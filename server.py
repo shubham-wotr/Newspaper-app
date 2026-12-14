@@ -1,9 +1,9 @@
 """
 The Daily Chronicle — a tiny news server.
 
-Pulls world-news RSS feeds from several international outlets, merges them
-into one list (newest first, duplicates removed), keeps the last 24 hours,
-and serves it in pages (at most 10) at /api/news?page=N.
+Pulls news RSS feeds for each edition (World, India), merges them into one
+list (newest first, duplicates removed), keeps the last 24 hours, and serves
+it in pages (at most 10) at /api/news?edition=world&page=N.
 
 Standard library only:  python server.py   ->  http://localhost:8000
 """
@@ -29,8 +29,9 @@ MAX_PAGES = 10
 PER_PAGE = 12
 CACHE_SECONDS = 15 * 60
 WINDOW_HOURS = 24  # "daily" news
+PER_FEED = 25      # so one prolific outlet can't fill the whole paper
 
-FEEDS = [
+WORLD_FEEDS = [
     ("BBC News", "World", "https://feeds.bbci.co.uk/news/world/rss.xml"),
     ("Al Jazeera", "World", "https://www.aljazeera.com/xml/rss/all.xml"),
     ("The Guardian", "World", "https://www.theguardian.com/world/rss"),
@@ -44,6 +45,20 @@ FEEDS = [
     ("BBC News", "Technology", "https://feeds.bbci.co.uk/news/technology/rss.xml"),
 ]
 
+INDIA_FEEDS = [
+    ("The Hindu", "National", "https://www.thehindu.com/news/national/feeder/default.rss"),
+    ("The Times of India", "India", "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms"),
+    ("The Indian Express", "India", "https://indianexpress.com/section/india/feed/"),
+    ("NDTV", "India", "https://feeds.feedburner.com/ndtvnews-india-news"),
+    ("Hindustan Times", "India", "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml"),
+    ("News18", "India", "https://www.news18.com/commonfeeds/v1/eng/rss/india.xml"),
+    ("BBC News", "India", "https://feeds.bbci.co.uk/news/world/asia/india/rss.xml"),
+    ("Mint", "Business", "https://www.livemint.com/rss/news"),
+    ("The Hindu", "Business", "https://www.thehindu.com/business/feeder/default.rss"),
+]
+
+EDITIONS = {"world": WORLD_FEEDS, "india": INDIA_FEEDS}
+
 STATIC_DIR = Path(__file__).parent / "public"
 NS = {
     "media": "http://search.yahoo.com/mrss/",
@@ -53,7 +68,7 @@ NS = {
     "rss1": "http://purl.org/rss/1.0/",
 }
 
-_cache = {"at": 0.0, "items": [], "sources": []}
+_caches = {e: {"at": 0.0, "items": [], "sources": []} for e in EDITIONS}
 _lock = threading.Lock()
 _index = {}      # id -> article, every story seen this run (so old links keep working)
 _articles = {}   # id -> scraped report (cached)
@@ -113,7 +128,7 @@ def fetch_feed(source, section, url):
         root = ET.fromstring(r.read())
     items = root.findall(".//item") or root.findall(".//rss1:item", NS)
     out = []
-    for it in items:
+    for it in items[:PER_FEED]:
         find = lambda t: it.find(t) if it.find(t) is not None else it.find("rss1:" + t, NS)
         title = _clean(_text(find("title")))
         link = _text(find("link"))
@@ -141,13 +156,15 @@ def _key(title):
     return re.sub(r"[^a-z0-9]", "", title.lower())[:60]
 
 
-def load_news(force=False):
+def load_news(edition="world", force=False):
+    feeds = EDITIONS[edition]
+    _cache = _caches[edition]
     with _lock:
         if not force and _cache["items"] and time.time() - _cache["at"] < CACHE_SECONDS:
             return _cache
         results, ok = [], []
-        with ThreadPoolExecutor(max_workers=len(FEEDS)) as pool:
-            futures = {pool.submit(fetch_feed, *f): f for f in FEEDS}
+        with ThreadPoolExecutor(max_workers=len(feeds)) as pool:
+            futures = {pool.submit(fetch_feed, *f): f for f in feeds}
             for fut, f in futures.items():
                 try:
                     results.extend(fut.result())
@@ -336,7 +353,9 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         if u.path == "/api/article":
-            load_news()
+            if not _index:  # opened straight from a link after a restart
+                for e in EDITIONS:
+                    load_news(e)
             aid = parse_qs(u.query).get("id", [""])[0]
             art = get_article(aid)
             if art is None:
@@ -346,7 +365,10 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if u.path == "/api/news":
             q = parse_qs(u.query)
-            data = load_news(force=q.get("refresh") == ["1"])
+            edition = q.get("edition", ["world"])[0]
+            if edition not in EDITIONS:
+                edition = "world"
+            data = load_news(edition, force=q.get("refresh") == ["1"])
             items = data["items"]
             total_pages = max(1, min(MAX_PAGES, -(-len(items) // PER_PAGE)))
             try:
@@ -355,6 +377,7 @@ class Handler(SimpleHTTPRequestHandler):
                 page = 1
             page = max(1, min(page, total_pages))
             body = json.dumps({
+                "edition": edition,
                 "page": page,
                 "totalPages": total_pages,
                 "totalArticles": len(items),

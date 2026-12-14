@@ -2,7 +2,26 @@
   const $ = (s) => document.querySelector(s);
   const front = $("#front");
   const pager = $("#pager");
-  let state = { page: 1, totalPages: 1 };
+  const EDITIONS = {
+    world: { motto: "All the World's News, Fresh Each Morning" },
+    india: { motto: "All of India's News, Fresh Each Morning" },
+  };
+  const editionSelect = $("#edition");
+  let state = { page: 1, totalPages: 1, edition: localStorage.getItem("edition") || "world" };
+
+  // URL of a front page: "/" for page 1 of the World Edition.
+  function pageUrl(page) {
+    const q = new URLSearchParams();
+    if (state.edition !== "world") q.set("edition", state.edition);
+    if (page > 1) q.set("page", page);
+    return q.toString() ? `?${q}` : "/";
+  }
+
+  function setEdition(ed) {
+    state.edition = EDITIONS[ed] ? ed : "world";
+    editionSelect.value = state.edition;
+    $("#motto").textContent = `"${EDITIONS[state.edition].motto}"`;
+  }
 
   const ADS = [
     ["Advertisement", "Victory Bonds", "Support Our Nation"],
@@ -51,7 +70,7 @@
   }
 
   // Story links stay inside the paper: they open the in-app reader.
-  const storyUrl = (id) => `?story=${encodeURIComponent(id)}&from=${state.page}`;
+  const storyUrl = (id) => `?story=${encodeURIComponent(id)}&from=${state.page}&edition=${state.edition}`;
   const link = (a, inner) => `<a href="${storyUrl(a.id)}" data-story="${esc(a.id)}">${inner}</a>`;
   const byline = (a, cls = "byline") =>
     `<p class="${cls}">${a.author ? `By ${esc(a.author)} · ` : ""}<span class="src">${esc(a.source)}</span>${a.published ? ` · ${ago(a.published)}` : ""}</p>`;
@@ -138,7 +157,7 @@
     const others = a.related || [];
     front.innerHTML = `
       <article class="reader">
-        <p class="reader-nav"><a href="${state.page === 1 ? "/" : `?page=${state.page}`}" data-back>← Back to page ${state.page}</a></p>
+        <p class="reader-nav"><a href="${pageUrl(state.page)}" data-back>← Back to page ${state.page}</a></p>
         <p class="kicker">${esc(a.section)} Desk · ${esc(a.source)}</p>
         <h2 class="reader-title">${esc(a.title)}</h2>
         ${deck && deck !== paras[0] ? `<p class="deck">${esc(deck)}</p>` : ""}
@@ -170,7 +189,7 @@
     pager.hidden = true;
     front.innerHTML = `<p class="status">Sending a copy boy to fetch the story…</p>`;
     window.scrollTo({ top: 0 });
-    if (push) history.pushState({ story: id, page: state.page }, "", storyUrl(id));
+    if (push) history.pushState({ story: id }, "", storyUrl(id));
     try {
       const r = await fetch(`/api/article?id=${encodeURIComponent(id)}`);
       const data = await r.json();
@@ -192,15 +211,15 @@
     pager.hidden = false;
     document.title = "The Daily Chronicle";
     try {
-      const r = await fetch(`/api/news?page=${page}${refresh ? "&refresh=1" : ""}`);
+      const r = await fetch(`/api/news?edition=${state.edition}&page=${page}${refresh ? "&refresh=1" : ""}`);
       if (!r.ok) throw new Error(r.status);
       const data = await r.json();
-      state = { page: data.page, totalPages: data.totalPages };
+      state = { ...state, page: data.page, totalPages: data.totalPages };
       render(data);
       renderPager();
       $("#sources").textContent = `Wire services: ${data.sources.join(", ")}`;
       $("#updated").textContent = `Last edition: ${new Date(data.updated).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-      if (push) history.pushState({ page: data.page }, "", data.page === 1 ? "/" : `?page=${data.page}`);
+      if (push) history.pushState({ page: data.page }, "", pageUrl(data.page));
     } catch (e) {
       front.innerHTML = `<p class="status">The presses have jammed (${esc(e.message)}). Please try again.</p>`;
     } finally {
@@ -235,10 +254,18 @@
 
   $("#refresh").addEventListener("click", () => load(1, { refresh: true }));
 
+  editionSelect.addEventListener("change", () => {
+    setEdition(editionSelect.value);
+    localStorage.setItem("edition", state.edition);
+    load(1);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
   function route(push) {
     const q = new URLSearchParams(location.search);
     const page = Math.min(Math.max(parseInt(q.get("page") || q.get("from"), 10) || 1, 1), 10);
     state.page = page;
+    setEdition(q.get("edition") || localStorage.getItem("edition") || "world");
     if (q.get("story")) openStory(q.get("story"), { push });
     else load(page, { push });
   }

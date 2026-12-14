@@ -17,9 +17,15 @@
         <span>PRICE: FIVE CENTS</span>
       </div>
       <h1 class="title">The Daily Chronicle</h1>
-      <p class="motto">"All the World's News, Fresh Each Morning"</p>
+      <p class="motto" id="motto">"All the World's News, Fresh Each Morning"</p>
       <div class="meta-row dateline">
-        <span>WORLD EDITION</span>
+        <label class="edition">
+          <span class="sr-only">Edition</span>
+          <select id="edition" aria-label="Edition">
+            <option value="world">World Edition</option>
+            <option value="india">India Edition</option>
+          </select>
+        </label>
         <span class="date-box" id="today">—</span>
         <span id="page-label">PAGE —</span>
       </div>
